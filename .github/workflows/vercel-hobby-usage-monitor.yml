@@ -1,0 +1,82 @@
+name: Vercel Hobby usage monitor
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-hobby-usage-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required secrets
+        id: secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Add a read-only Vercel access token as the VERCEL_TOKEN repository Actions secret. Usage monitoring is not active yet."
+            exit 0
+          fi
+          if [ -z "$NTFY_TOPIC" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::NTFY_TOPIC is missing. Usage monitoring is not active yet."
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restore quota alert state
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: .vercel-usage-state.json
+          key: vercel-hobby-usage-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vercel-hobby-usage-
+
+      - name: Read Vercel Hobby usage
+        id: usage
+        if: steps.secrets.outputs.enabled == 'true'
+        continue-on-error: true
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TELEMETRY_DISABLED: "1"
+        run: npx --yes vercel@65.17.0 billing usage --json --non-interactive --scope tangjiayou23-7566s-projects > "$RUNNER_TEMP/vercel-hobby-usage.json"
+
+      - name: Notify when a quota threshold is crossed
+        id: threshold-alert
+        if: steps.secrets.outputs.enabled == 'true' && steps.usage.outcome == 'success'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node scripts/check-vercel-hobby-usage.mjs "$RUNNER_TEMP/vercel-hobby-usage.json" .vercel-usage-state.json
+
+      - name: Notify if Vercel usage cannot be read
+        id: failure-alert
+        if: steps.secrets.outputs.enabled == 'true' && steps.usage.outcome == 'failure'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node scripts/notify-vercel-usage-monitor-failure.mjs .vercel-usage-state.json
+
+      - name: Save quota alert state
+        if: >-
+          steps.secrets.outputs.enabled == 'true' &&
+          ((steps.usage.outcome == 'success' && steps.threshold-alert.outcome == 'success') ||
+          (steps.usage.outcome == 'failure' && steps.failure-alert.outcome == 'success'))
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: .vercel-usage-state.json
+          key: vercel-hobby-usage-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the run visibly failed when usage could not be read
+        if: steps.secrets.outputs.enabled == 'true' && steps.usage.outcome == 'failure'
+        run: exit 1

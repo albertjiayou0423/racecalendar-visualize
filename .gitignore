@@ -19,3 +19,4 @@ node_modules
 .pnpm-store
 tsconfig.tsbuildinfo
 .vercel
+.vercel-usage-state.json
