@@ -285,6 +285,27 @@ function buildTargets(year, now = new Date()) {
       validateText: validateHomePage,
     },
     {
+      id: "security-headers",
+      name: "网站安全响应头",
+      responseType: "security",
+      url: `${APP_ORIGIN}/`,
+    },
+    {
+      id: "admin-route-guards",
+      name: "后台接口鉴权与缓存保护",
+      responseType: "admin-auth",
+      urls: [
+        "/api/admin/crawl",
+        "/api/admin/database",
+        "/api/admin/health-history",
+        "/api/admin/notifications",
+        "/api/admin/overrides",
+        "/api/admin/preview",
+        "/api/admin/snapshot",
+        "/api/admin/status",
+      ],
+    },
+    {
       id: "pwa-manifest",
       name: "PWA 安装清单",
       responseType: "text",
@@ -384,10 +405,83 @@ async function responseNote(response) {
   }
 }
 
+function securityHeaderIssues(response) {
+  const issues = []
+  const hsts = response.headers.get("strict-transport-security") ?? ""
+  const maxAge = Number(hsts.match(/(?:^|;)\s*max-age=(\d+)/i)?.[1] ?? 0)
+  if (maxAge < 31_536_000) issues.push("HSTS 未设置至少一年的有效期")
+
+  if ((response.headers.get("x-content-type-options") ?? "").trim().toLowerCase() !== "nosniff") {
+    issues.push("缺少 nosniff")
+  }
+
+  const referrerPolicy = (response.headers.get("referrer-policy") ?? "").trim().toLowerCase()
+  if (!new Set(["strict-origin-when-cross-origin", "same-origin"]).has(referrerPolicy)) {
+    issues.push("Referrer-Policy 缺失或过宽")
+  }
+
+  const frameOptions = (response.headers.get("x-frame-options") ?? "").trim().toLowerCase()
+  const csp = response.headers.get("content-security-policy") ?? ""
+  const hasFrameProtection = ["deny", "sameorigin"].includes(frameOptions)
+    || /(?:^|;)\s*frame-ancestors\s+(?:'none'|'self')(?:\s|;|$)/i.test(csp)
+  if (!hasFrameProtection) issues.push("缺少页面嵌入限制")
+
+  const permissions = (response.headers.get("permissions-policy") ?? "").toLowerCase().replace(/\s+/g, "")
+  if (!["camera=()", "microphone=()", "geolocation=()"].every((value) => permissions.includes(value))) {
+    issues.push("摄像头、麦克风或定位权限策略缺失")
+  }
+
+  return issues
+}
+
+async function checkAdminAuthTarget(target, now, startedAt) {
+  const results = await Promise.all(target.urls.map(async (path) => {
+    try {
+      const response = await fetch(new URL(path, APP_ORIGIN), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      })
+      const cacheControl = response.headers.get("cache-control") ?? ""
+      const protectedStatus = response.status === 401 || response.status === 403
+      const privateNoStore = /\bprivate\b/i.test(cacheControl) && /\bno-store\b/i.test(cacheControl)
+      return {
+        path,
+        ok: protectedStatus && privateNoStore,
+        httpStatus: response.status,
+        reason: !protectedStatus
+          ? `返回 ${response.status}，应拒绝未登录请求`
+          : !privateNoStore
+            ? "缺少 private, no-store 缓存保护"
+            : "",
+      }
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+      return { path, ok: false, httpStatus: null, reason: timedOut ? "请求超时" : "连接失败" }
+    }
+  }))
+
+  const failed = results.filter((entry) => !entry.ok)
+  const detail = failed.slice(0, 2).map((entry) => `${entry.path}：${entry.reason}`).join("；")
+  return {
+    targetId: target.id,
+    status: failed.length ? "down" : "up",
+    checkedAtMs: Date.now(),
+    latencyMs: Date.now() - startedAt,
+    httpStatus: failed.length ? null : results[0]?.httpStatus ?? null,
+    message: failed.length
+      ? `${failed.length}/${results.length} 个后台接口保护异常${detail ? `：${detail}` : ""}`
+      : `${results.length} 个只读管理接口均拒绝未授权访问并禁止缓存`,
+  }
+}
+
 async function checkTarget(target, now) {
   const startedAt = Date.now()
 
   try {
+    if (target.responseType === "admin-auth") return await checkAdminAuthTarget(target, now, startedAt)
+
     const response = await fetch(target.url, {
       method: "GET",
       headers: {
@@ -395,11 +489,25 @@ async function checkTarget(target, now) {
           ? "text/calendar"
           : target.responseType === "text"
             ? "text/html,application/json,application/manifest+json,application/javascript,*/*;q=0.8"
+            : target.responseType === "security"
+              ? "text/html,*/*;q=0.8"
             : "application/json",
       },
       signal: AbortSignal.timeout(target.timeoutMs ?? CHECK_TIMEOUT_MS),
     })
     const latencyMs = Date.now() - startedAt
+
+    if (target.responseType === "security") {
+      const issues = response.ok ? securityHeaderIssues(response) : [`首页返回 HTTP ${response.status}`]
+      return {
+        targetId: target.id,
+        status: issues.length ? "down" : "up",
+        checkedAtMs: Date.now(),
+        latencyMs,
+        httpStatus: response.status,
+        message: issues.length ? cleanMessage(issues.join("；")) : "HSTS、内容类型、来源、嵌入与设备权限策略正常",
+      }
+    }
 
     if (!response.ok) {
       const note = await responseNote(response)

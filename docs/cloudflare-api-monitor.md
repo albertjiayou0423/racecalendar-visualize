@@ -4,11 +4,13 @@ The `/status` page combines a read-only Cloudflare Worker status feed with the p
 
 ## Monitored functions
 
-Every scheduled run checks 13 production functions with `GET` requests:
+Every scheduled run checks 15 monitor entries using 22 production `GET` requests:
 
 | Function | Endpoint | Response checks |
 | --- | --- | --- |
 | Home page | `/` | HTML document and site title |
+| Security response headers | `/` | HSTS lifetime, `nosniff`, referrer policy, frame protection and restricted camera/microphone/location permissions |
+| Admin access control | Eight read-only `/api/admin/*` routes | Unauthenticated requests must return 401/403 and `private, no-store`; response bodies are not read |
 | PWA manifest | `/manifest.webmanifest` | JSON, app name, launch path, display mode and icons |
 | Offline service worker | `/sw.js` | JavaScript content type and install/fetch/cache handlers |
 | F1 driver standings | `/api/f1-standings?type=drivers&season=current` | `ok`, rows, driver identity, team list, position, points, wins |
@@ -56,8 +58,8 @@ Notifications go to the configured ntfy topic and include the `/status` page. Th
 
 - `/api/status` is protected by an atomic daily D1 counter with a hard limit of 3,000 uncached Worker handler executions per UTC day. A response limit is cached until UTC midnight. Successful status responses use Workers Caching for 10 minutes and the browser for up to 1 minute; edge cache hits do not execute the handler or read D1, but Cloudflare still counts them as Worker requests for the account's daily request allowance.
 - Scheduled checks are capped at 50 runs per UTC day. The configured cron produces 48 runs on a normal day, leaving two slots for a retry or schedule adjustment.
-- Each scheduled run makes 13 application requests and at most three ntfy delivery attempts, for at most 16 external subrequests. This stays below the Free plan's default ceiling of 50 external subrequests per invocation.
-- The status endpoint can read at most `13 monitors × 48 history rows × 3,000 uncached requests = 1,872,000` history rows per UTC day, plus the small daily-counter and scheduled-check queries. That leaves substantial room under D1's 5 million account-wide daily row-read allowance, though any other D1 workloads in the same Cloudflare account also use that allowance.
+- Each scheduled run makes 22 application requests and at most three ntfy delivery attempts, for at most 25 external subrequests. This stays below the Free plan's default ceiling of 50 external subrequests per invocation.
+- The status endpoint can read at most `15 monitors × 48 history rows × 3,000 uncached requests = 2,160,000` history rows per UTC day, plus the small daily-counter and scheduled-check queries. That leaves substantial room under D1's 5 million account-wide daily row-read allowance, though any other D1 workloads in the same Cloudflare account also use that allowance.
 - The monitor's D1 counter caps status handler executions at 3,000 plus 50 scheduled runs per day. Cloudflare's separate 100,000 daily Worker request allowance is shared by the account and includes cache-served requests; unrelated Workers and arbitrary requests to unmonitored paths are outside this endpoint's counter. Keep an eye on the account-level usage dashboard because application code cannot prevent requests from counting before they reach this Worker.
 - Worker Cache reduces repeat work at the edge. D1 history reads are combined into one batch call. The status page polls every 10 minutes only while visible, and the OpenStatus event-history iframe is created only when expanded and removed when collapsed.
 - Cloudflare Free supplies a 10 ms CPU ceiling and allows up to 50 external subrequests per invocation. The Worker stays within those defaults without custom per-invocation limits; the API rejects custom CPU-limit overrides on Free. D1 usage also remains subject to the Free plan's account-wide daily read/write limits and 5 GB storage cap.
@@ -67,3 +69,9 @@ Notifications go to the configured ntfy topic and include the `/status` page. Th
 D1 stores the endpoint ID, check time, status, latency, HTTP status, and a short sanitized diagnostic. Raw response bodies, cookies, credentials, and stack traces are not stored or exposed. Records older than 30 days are pruned during scheduled checks. The public status endpoint is read-only and returns at most 48 checks per monitor; reading it does not run checks or write to D1.
 
 The status page shows 24-hour check coverage, uptime, per-check details, and gaps where a scheduled check is missing. The feed refreshes every 10 minutes while the tab is visible; its static rows are memoized, and unchanged responses do not trigger a React rerender.
+
+## Vercel Hobby usage alerts
+
+`.github/workflows/vercel-hobby-usage-monitor.yml` runs every 30 minutes on GitHub's standard Ubuntu runner, not as a Vercel Cron Function. The repository is public, so standard GitHub-hosted runner usage is free. It calls the official Vercel CLI `billing usage --json` command, which reports the rolling 30-day Hobby allowances that can pause resources. It sends ntfy alerts as usage crosses 70%, 85%, 95% and 100%, with crossing state kept in a small GitHub Actions cache so each threshold does not notify every run. If the Vercel usage request fails, a separate ntfy alert is throttled to once every six hours and the Actions run remains visibly failed. The existing `NTFY_TOPIC` Actions secret is reused.
+
+The workflow requires a Vercel access token with permission to read usage for `tangjiayou23-7566s-projects`, stored in the repository Actions secret `VERCEL_TOKEN`. The token is never placed in the app or logs; if the secret is absent, the workflow warns and skips the usage request. GitHub's schedule and manual-dispatch triggers require the workflow file to exist on the default branch. After that, a manual run can select another branch, while recurring runs use `main`. Usage data can lag, and GitHub schedule runs can be delayed, so this supplements Vercel's own usage notifications and cannot guarantee advance warning before a sudden quota spike.
