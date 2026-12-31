@@ -89,6 +89,12 @@ export function parseFeSeason(html: string): number {
       const seasonNumber = Number(titleSeason[1])
       const year = Number(titleSeason[2])
       if (year - 2014 === seasonNumber) season = seasonNumber
+    } else {
+      // The current FIA Formula E page now uses a calendar-year title (for example,
+      // "2027 Season Drivers' Standings") instead of exposing its season selector in RSC.
+      const yearTitle = title.match(/^\s*(\d{4})\s+Season\b/i)
+      const year = yearTitle ? Number(yearTitle[1]) : 0
+      if (year >= 2015) season = year - 2014
     }
   }
   if (!season) throw new Error("FE 官网未返回选中赛季")

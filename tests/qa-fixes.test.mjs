@@ -62,9 +62,10 @@ test('FE calendar reads split JSON frames without executing scripts', () => {
   assert.throws(() => parseFeRounds('<script>throw Error()</script>'), /未返回/)
 })
 test('FE current preseason can explicitly report an empty standings table', () => {
-  const html = '<div>Standings unavailable There are no standings for this season.</div>'
+  const html = '<title>2027 Season Drivers&#x27; Standings - ABB FIA Formula E World Championship</title><div>There are no standings for this season.</div>'
   assert.deepEqual(parseFeStandings(html), [])
   assert.throws(() => parseFeStandings('<html>unavailable</html>'), /未返回/)
+  assert.equal(parseFeSeason(html), 13)
 })
 test('FE historical season uses the selected option rather than stale SEO metadata', () => {
   const frame = 'a:' + JSON.stringify({ items: [{ id: '12', text: 'Season 12', active: false }, { id: '11', text: 'Season 11', active: true }] }) + '\n'
