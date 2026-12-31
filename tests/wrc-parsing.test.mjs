@@ -27,6 +27,20 @@ test('HTML stages need an explicit day and never inherit a guessed rally start d
   assert.equal(exports.convert(offset, 'Europe/Helsinki', 'fixture')[0].utc, '2026-07-10T07:00:00.000Z')
 })
 
+test('official 2027 WRC dates remain available through the local calendar fallback', () => {
+  const context = { exports: {}, require: () => ({}), process: { env: {} }, console: { log() {}, error() {} } }
+  vm.runInNewContext(source + '\nexports.calendar = WRC_RALLIES.filter(rally => rally.year === 2027);', context)
+  const calendar = Array.from(context.exports.calendar)
+  assert.equal(calendar.length, 15)
+  assert.deepEqual(calendar.map(rally => [rally.round, rally.startDate]), [
+    [1, '2027-01-21'], [2, '2027-02-18'], [3, '2027-03-18'], [4, '2027-04-08'], [5, '2027-05-06'],
+    [6, '2027-06-03'], [7, '2027-06-24'], [8, '2027-07-08'], [9, '2027-07-22'], [10, '2027-07-29'],
+    [11, '2027-08-26'], [12, '2027-09-30'], [13, '2027-10-21'], [14, '2027-11-04'], [15, '2027-11-24'],
+  ])
+  assert.equal(calendar.find(rally => rally.round === 8).eventSlug, 'wrc-rally-italia-2027')
+  assert.equal(calendar.find(rally => rally.round === 15).name, '沙特阿拉伯拉力赛')
+})
+
 test('prerender cache extraction tolerates HTML attribute ordering and validates JSON object shape', () => {
   const context = { exports: {}, require: () => ({}), process: { env: {} }, console: { error() {} } }
   vm.runInNewContext(source + '\nexports.extract = extractPrerenderCache;', context)
@@ -63,9 +77,10 @@ test('local crawler dates agree with the fallback calendar for every season roun
   }).outputText
   const calendar = { exports: {}, require: () => timezone }
   vm.runInNewContext(dataSource + '\nexports.rallies = RALLIES;', calendar)
-  assert.equal(context.exports.targets.length, calendar.exports.rallies.length)
+  const targets2026 = context.exports.targets.filter(item => item.year === 2026)
+  assert.equal(targets2026.length, calendar.exports.rallies.length)
   for (const rally of calendar.exports.rallies) {
-    const target = context.exports.targets.find(item => item.round === rally.round)
+    const target = targets2026.find(item => item.round === rally.round)
     assert.ok(target)
     assert.equal(target.startDate, rally.start.map((value, index) => index ? String(value).padStart(2, '0') : String(value)).join('-'))
   }
