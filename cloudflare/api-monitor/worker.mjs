@@ -416,6 +416,7 @@ function buildTargets(year, now = new Date()) {
       id: "weather-forecast",
       name: "赛事天气预报",
       url: weatherUrl.toString(),
+      allowMissingOk: true,
       validate: validateWeather,
     },
     {
@@ -613,7 +614,9 @@ async function checkTarget(target, now) {
       }
     }
 
-    if (!isRecord(payload) || payload.ok !== true) {
+    const validEnvelope = isRecord(payload)
+      && (payload.ok === true || (target.allowMissingOk === true && !Object.prototype.hasOwnProperty.call(payload, "ok")))
+    if (!validEnvelope) {
       const note = cleanMessage(payload?.note ?? payload?.message)
       return {
         targetId: target.id,
@@ -928,4 +931,4 @@ export default {
   },
 }
 
-export { buildTargets, validateF1LastResult, validatePredictionRoster }
+export { buildTargets, checkTarget, validateF1LastResult, validatePredictionRoster }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { logServerError } from "@/lib/server-log"
+import { JOLPICA_HEADERS } from "@/lib/jolpica-results"
 
 const API_BASE = "https://api.jolpi.ca/ergast/f1"
 const CACHE_SECONDS = 3600
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     const response = await fetch(`${API_BASE}/${season}/${type === "drivers" ? "driverStandings" : "constructorStandings"}.json?limit=50`, {
       next: { revalidate: CACHE_SECONDS },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      headers: { Accept: "application/json" },
+      headers: JOLPICA_HEADERS,
     })
     if (!response.ok) throw new Error(`Jolpica returned ${response.status}`)
 

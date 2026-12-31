@@ -1,3 +1,9 @@
+/** Jolpica blocks generic server-runtime User-Agent values; identify this app on every server request. */
+export const JOLPICA_HEADERS = Object.freeze({
+  Accept: "application/json",
+  "User-Agent": "Racecalendar-Visualize/0.1.0 (+https://race.huosai.ccwu.cc)",
+})
+
 type RaceResults = { season: string; round: string; Results: { position: string }[] }
 
 /** Jolpica paginates result rows, so a race can be split across pages. */
@@ -7,6 +13,7 @@ export async function fetchJolpicaResults<T extends RaceResults>(season: string,
   for (let page = 0; page < 100; page++) {
     const response = await fetcher(`https://api.jolpi.ca/ergast/f1/${season}/results.json?limit=100&offset=${offset}`, {
       next: { revalidate: 3600 }, signal: AbortSignal.timeout(10000),
+      headers: JOLPICA_HEADERS,
     } as RequestInit)
     if (!response.ok) throw new Error(`Jolpica HTTP ${response.status}`)
     const data = (await response.json()).MRData

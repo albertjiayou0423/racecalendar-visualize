@@ -23,7 +23,7 @@ Every scheduled run checks 17 monitor entries using 24 production `GET` requests
 | Latest F1 race card | `/api/f1-last-result` | Latest race name/date plus non-empty, complete driver and constructor result rows |
 | Formula E results | `/api/results?series=FE&season=<UTC current year>` | Calendar entries and result row fields; no results is valid before the season begins |
 | WRC historical results | `/api/results?series=WRC&season=<UTC current year>` | Rally directory and result rows; rallies more than four days past without results are degraded |
-| Event weather | `/api/weather` with current UTC date and Sao Paulo coordinates | Timezone, source, five or more forecast days and required weather fields |
+| Event weather | `/api/weather` with current UTC date and Sao Paulo coordinates | Timezone, source, five or more forecast days and required weather fields; this route has no `ok` envelope, so its schema is checked directly |
 | Calendar export | `/api/calendar` with a synthetic valid event | `text/calendar`, VCALENDAR/VEVENT markers, expected event summary and UTC start |
 
 The first three monitor IDs are retained from the original monitor so their existing history remains attached to the same feature. New checks validate payload contents, not only HTTP status or an `ok` flag. Empty data is treated according to season context: for example, an upcoming season with no points is valid, while completed events with missing results are not silently treated as healthy.

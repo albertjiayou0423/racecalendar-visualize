@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { fetchJolpicaResults } from '../lib/jolpica-results.ts'
+import { fetchJolpicaResults, JOLPICA_HEADERS } from '../lib/jolpica-results.ts'
 import { fetchFeStandings, parseFeStandings, parseFeRaceResults, parseFeRounds, parseFeSeason } from '../lib/fe-results.ts'
 import { beijingWeek, isoWeek, weekMonday } from '../lib/iso-week.ts'
 import { normalizeF1Metadata, eventSourceLabel } from '../lib/f1-metadata.ts'
@@ -13,7 +13,8 @@ const race = (round, positions) => ({ season: '2026', round, Results: positions.
 test('result-row pagination merges split races and includes the final round', async () => {
   const pages = [[race('1', ['1', '2']), race('2', ['1'])], [race('2', ['2']), race('3', ['1', '2'])]]
   const offsets = []
-  const results = await fetchJolpicaResults('2026', async url => {
+  const results = await fetchJolpicaResults('2026', async (url, init) => {
+    assert.equal(init.headers['User-Agent'], JOLPICA_HEADERS['User-Agent'])
     offsets.push(Number(new URL(url).searchParams.get('offset')))
     return Response.json({ MRData: { offset: offsets.at(-1), total: '6', RaceTable: { Races: pages[offsets.length - 1] } } })
   })
@@ -60,10 +61,16 @@ test('FE calendar reads split JSON frames without executing scripts', () => {
   assert.equal(parseFeRounds(html).selectedRound, '1-sao-paulo')
   assert.throws(() => parseFeRounds('<script>throw Error()</script>'), /未返回/)
 })
+test('FE current preseason can explicitly report an empty standings table', () => {
+  const html = '<div>Standings unavailable There are no standings for this season.</div>'
+  assert.deepEqual(parseFeStandings(html), [])
+  assert.throws(() => parseFeStandings('<html>unavailable</html>'), /未返回/)
+})
 test('FE historical season uses the selected option rather than stale SEO metadata', () => {
   const frame = 'a:' + JSON.stringify({ items: [{ id: '12', text: 'Season 12', active: false }, { id: '11', text: 'Season 11', active: true }] }) + '\n'
   const html = '<title>Season 12 - 2025-26</title><script>self.__next_f.push(' + JSON.stringify([1, frame]) + ')</script>'
   assert.equal(parseFeSeason(html), 11)
+  assert.equal(parseFeSeason('<title>S12 (2026) Drivers&#x27; Standings</title>'), 12)
   assert.throws(() => parseFeSeason('<title>Season 12</title>'), /未返回/)
 })
 test('FE prediction roster requests and verifies the selected official season', async () => {

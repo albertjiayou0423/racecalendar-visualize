@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildTargets,
+  checkTarget,
   validateF1LastResult,
   validatePredictionRoster,
 } from '../cloudflare/api-monitor/worker.mjs'
@@ -56,4 +57,43 @@ test('prediction roster monitor validates candidate fields and flags short lists
   assert.equal(validatePredictionRoster({ drivers: drivers.slice(0, 3) }).status, 'degraded')
   assert.equal(validatePredictionRoster({ drivers: [{ code: 'DR1', name: 'Driver 1' }] }).status, 'down')
   assert.equal(validatePredictionRoster({ drivers: [] }).status, 'degraded')
+})
+
+test('weather monitor accepts its valid schema without an ok envelope', async () => {
+  const target = buildTargets(2026, new Date('2026-12-31T02:00:00.000Z'))
+    .find(({ id }) => id === 'weather-forecast')
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({
+    timezone: 'America/Sao_Paulo',
+    source: 'open-meteo',
+    daily: Array.from({ length: 7 }, (_, index) => ({
+      date: `2026-12-${String(index + 1).padStart(2, '0')}`,
+      tempMax: 30,
+      tempMin: 20,
+      precipitationProbability: 10,
+      weatherCode: 2,
+      sunrise: '05:00',
+      sunset: '18:00',
+    })),
+  })
+  try {
+    const check = await checkTarget(target, new Date('2026-12-31T02:00:00.000Z'))
+    assert.equal(check.status, 'up')
+    assert.match(check.message, /7 天预报字段完整/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('weather monitor still rejects an explicit failed ok envelope', async () => {
+  const target = buildTargets(2026, new Date('2026-12-31T02:00:00.000Z'))
+    .find(({ id }) => id === 'weather-forecast')
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ ok: false, note: 'upstream unavailable' })
+  try {
+    const check = await checkTarget(target, new Date('2026-12-31T02:00:00.000Z'))
+    assert.equal(check.status, 'down')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
