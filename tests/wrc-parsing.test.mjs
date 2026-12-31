@@ -179,6 +179,11 @@ test('English ordinal dates and explicit years do not inherit the wrong rally ye
   assert.deepEqual(Array.from(exports.date('2026-10-01', '2025-01-01')), [2026, 10, 1])
 })
 
+test('only the known Estonia 2026 itinerary weekday typo adjusts its date', () => {
+  assert.deepEqual(Array.from(exports.date('Sunday 18 July 2026', '2026-07-16')), [2026, 7, 19])
+  assert.deepEqual(Array.from(exports.date('Friday, 2 January 2027', '2026-12-31')), [2027, 1, 2])
+})
+
 test('legacy HTML fallback continues after invalid SSR and itinerary page times', async () => {
   const calls = []
   const context = { exports: {}, calls, process: { env: {} }, console: { log() {}, error() {} },

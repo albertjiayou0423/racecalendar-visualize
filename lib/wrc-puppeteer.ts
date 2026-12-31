@@ -229,10 +229,15 @@ function parseDateText(dateText: string, fallbackDate: string): [number, number,
 
   // The Estonia 2026 official itinerary labels Sunday as "18 July" even
   // though July 18 is Saturday and the rally officially runs through Sunday
-  // July 19. When an adjacent date matches the stated weekday, trust the
-  // weekday label rather than producing an impossible calendar date.
+  // July 19. Keep this correction limited to that known source typo: weekday
+  // labels elsewhere must not rewrite an explicit day/month/year.
   const weekdayText = dateText.match(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i)?.[1]
-  if (weekdayText) {
+  const isKnownEstoniaItineraryTypo = fallbackDate === "2026-07-16"
+    && parsed[0] === 2026
+    && parsed[1] === 7
+    && parsed[2] === 18
+    && weekdayText?.toLowerCase() === "sunday"
+  if (weekdayText && isKnownEstoniaItineraryTypo) {
     const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
       .findIndex(name => name.toLowerCase() === weekdayText.toLowerCase())
     const actual = new Date(Date.UTC(parsed[0], parsed[1] - 1, parsed[2])).getUTCDay()
