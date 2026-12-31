@@ -3,6 +3,7 @@ import fs from "node:fs"
 import test from "node:test"
 import vm from "node:vm"
 import ts from "typescript"
+import { JOLPICA_HEADERS } from "../lib/jolpica-results.ts"
 
 function loadRoute(fetchImpl, timeoutImpl = ms => ({ ms })) {
   const source = fs.readFileSync("app/api/f1-standings/route.ts", "utf8")
@@ -13,8 +14,10 @@ function loadRoute(fetchImpl, timeoutImpl = ms => ({ ms })) {
   vm.runInNewContext(output, {
     exports,
     require: name => {
-      assert.equal(name, "next/server")
-      return { NextResponse: { json: (body, init = {}) => ({ body, ...init }) } }
+      if (name === "next/server") return { NextResponse: { json: (body, init = {}) => ({ body, ...init }) } }
+      if (name === "@/lib/server-log") return { logServerError() {} }
+      if (name === "@/lib/jolpica-results") return { JOLPICA_HEADERS }
+      throw new Error(`Unexpected import: ${name}`)
     },
     AbortSignal: { timeout: timeoutImpl },
     fetch: fetchImpl,
@@ -29,9 +32,11 @@ const request = (query = "") => ({ nextUrl: { searchParams: new URLSearchParams(
 test("F1 standings proxy validates inputs and only requests fixed Jolpica endpoints", async () => {
   const urls = []
   const signals = []
+  const headers = []
   const GET = loadRoute(async (url, init) => {
     urls.push(String(url))
     signals.push(init.signal)
+    headers.push(init.headers)
     return Response.json({ MRData: { StandingsTable: { season: "2026", StandingsLists: [{ round: "18", DriverStandings: [{ position: "1" }] }] } } })
   })
 
@@ -46,6 +51,7 @@ test("F1 standings proxy validates inputs and only requests fixed Jolpica endpoi
   assert.equal(response.body.drivers[0].position, "1")
   assert.match(urls[0], /\/current\/driverStandings\.json\?limit=50$/)
   assert.equal(signals[0].ms, 10000)
+  assert.equal(headers[0]["User-Agent"], JOLPICA_HEADERS["User-Agent"])
   assert.match(response.headers["Cache-Control"], /stale-while-revalidate=86400/)
 })
 

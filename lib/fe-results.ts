@@ -24,7 +24,10 @@ export function parseFeStandings(html: string): FeDriver[] {
     if (!slug || !name || !Number.isFinite(points) || !Number.isInteger(position) || position < 1) throw new Error("FE 积分榜结构发生变化")
     return { code: slug, name, team: text(field(row, "teamLabel")), country: "", countryCode: "", photoUrl: "", points, position }
   })
-  if (!drivers.length) throw new Error("FE 官网未返回积分榜")
+  if (!drivers.length) {
+    if (/There are no standings for this season\./i.test(html)) return []
+    throw new Error("FE 官网未返回积分榜")
+  }
   return drivers
 }
 export function parseFeRaceResults(html: string): FeResult[] {
@@ -77,6 +80,23 @@ export function parseFeSeason(html: string): number {
     for (const item of Object.values(object)) visit(item)
   }
   for (const line of stream.split("\n")) { try { visit(JSON.parse(line.slice(line.indexOf(":") + 1))) } catch { /* RSC non-JSON frames. */ } }
+  if (!season) {
+    // Recent official pages can omit the active-season selector from their RSC payload.
+    // Their explicit Sxx (YYYY) title is safe as a fallback only when both numbers agree.
+    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? ""
+    const titleSeason = title.match(/\bS(\d+)\s*\((\d{4})\)/i)
+    if (titleSeason) {
+      const seasonNumber = Number(titleSeason[1])
+      const year = Number(titleSeason[2])
+      if (year - 2014 === seasonNumber) season = seasonNumber
+    } else {
+      // The current FIA Formula E page now uses a calendar-year title (for example,
+      // "2027 Season Drivers' Standings") instead of exposing its season selector in RSC.
+      const yearTitle = title.match(/^\s*(\d{4})\s+Season\b/i)
+      const year = yearTitle ? Number(yearTitle[1]) : 0
+      if (year >= 2015) season = year - 2014
+    }
+  }
   if (!season) throw new Error("FE 官网未返回选中赛季")
   return season
 }

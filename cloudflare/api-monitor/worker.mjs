@@ -144,6 +144,38 @@ function validateF1Results(payload) {
   return result("up", `${payload.races.length} 场比赛、${resultCount} 条名次记录通过字段校验`)
 }
 
+function validateF1LastResult(payload) {
+  const races = payload?.MRData?.RaceTable?.Races
+  const race = Array.isArray(races) ? races[0] : null
+  if (!isRecord(race) || !hasText(race.raceName) || !isDate(race.date) || !Array.isArray(race.Results)) {
+    return result("down", "上一站赛果缺少赛事名称、日期或名次列表")
+  }
+  if (race.Results.length === 0) return result("down", `${race.raceName} 未返回任何名次记录`)
+  const validRows = race.Results.every((row) => isRecord(row)
+    && isNumber(row.position)
+    && isNumber(row.points)
+    && isRecord(row.Driver)
+    && hasText(row.Driver.driverId)
+    && hasText(row.Driver.givenName)
+    && hasText(row.Driver.familyName)
+    && isRecord(row.Constructor)
+    && hasText(row.Constructor.name))
+  if (!validRows) return result("down", `${race.raceName} 的上一站名次字段不完整`)
+  return result("up", `${race.raceName} 返回 ${race.Results.length} 条有效名次记录`)
+}
+
+function validatePredictionRoster(payload) {
+  if (!Array.isArray(payload.drivers)) return result("down", "返回数据缺少预测候选车手列表")
+  if (payload.drivers.length === 0) return result("degraded", "接口结构正常，但当前赛季尚无预测候选车手")
+  const validDrivers = payload.drivers.every((driver) => isRecord(driver)
+    && hasText(driver.code)
+    && hasText(driver.name)
+    && typeof driver.team === "string")
+  if (!validDrivers) return result("down", "预测候选车手存在缺少代码、姓名或车队字段的记录")
+  if (payload.drivers.length < 10) return result("degraded", `仅返回 ${payload.drivers.length} 位候选车手`)
+  return result("up", `${payload.drivers.length} 位候选车手字段完整`)
+}
+
 function validateFeResults(payload, now = new Date()) {
   if (!Array.isArray(payload.races) || !isRecord(payload.results)) return result("down", "返回数据缺少 FE 赛历或赛果对象")
   if (payload.races.length === 0) return result("degraded", "赛季结果结构正常，但尚无赛历记录")
@@ -332,6 +364,12 @@ function buildTargets(year, now = new Date()) {
       validate: (payload) => validateF1Standings(payload, "constructors"),
     },
     {
+      id: "f1-prediction-roster",
+      name: "F1 预测候选车手",
+      url: `${APP_ORIGIN}/api/prediction-drivers?season=${year}`,
+      validate: validatePredictionRoster,
+    },
+    {
       id: "wrc-active-standings",
       name: `WRC ${year} 赛季积分榜`,
       url: `${APP_ORIGIN}/api/wrc-standings?season=${year}`,
@@ -356,6 +394,12 @@ function buildTargets(year, now = new Date()) {
       validate: validateF1Results,
     },
     {
+      id: "f1-last-result",
+      name: "上一站 F1 赛果卡片",
+      url: `${APP_ORIGIN}/api/f1-last-result`,
+      validate: validateF1LastResult,
+    },
+    {
       id: "fe-race-results",
       name: "Formula E 赛果",
       url: `${APP_ORIGIN}/api/results?series=FE&season=${year}`,
@@ -372,6 +416,7 @@ function buildTargets(year, now = new Date()) {
       id: "weather-forecast",
       name: "赛事天气预报",
       url: weatherUrl.toString(),
+      allowMissingOk: true,
       validate: validateWeather,
     },
     {
@@ -569,7 +614,9 @@ async function checkTarget(target, now) {
       }
     }
 
-    if (!isRecord(payload) || payload.ok !== true) {
+    const validEnvelope = isRecord(payload)
+      && (payload.ok === true || (target.allowMissingOk === true && !Object.prototype.hasOwnProperty.call(payload, "ok")))
+    if (!validEnvelope) {
       const note = cleanMessage(payload?.note ?? payload?.message)
       return {
         targetId: target.id,
@@ -883,3 +930,5 @@ export default {
     })())
   },
 }
+
+export { buildTargets, checkTarget, validateF1LastResult, validatePredictionRoster }

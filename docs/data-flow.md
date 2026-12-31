@@ -54,13 +54,13 @@ F1 起跑状态由独立 `/api/f1-start` 获取，使用无账号 SignalR Core �
 
 实现：`lib/wrc-puppeteer.ts:fetchWrc`。文件名虽然包含 Puppeteer，当前依赖及实现没有启动 Puppeteer。
 
-先根据服务器当前年份检查当前年和下一年的 WRC 官方 Event Series 页面；从赛事页预渲染缓存发现各年 series ID，再请求官网 GraphQL 目录和赛事卡片。公布的未来赛事会按“年份 + 轮次”生成新事件，不再局限于本地已有轮次。2026 的本地 14 场资料仅作官方目录暂不可用时的兼容回退，提供中文信息、坐标等。新年度未有行程时按日期生成待确认估算场次；官方赛段时间尚未公布时不展示成已确认时间，也不请求第三方补未来赛季时间。
+先根据服务器当前年份检查当前年和未来两年的 WRC 官方 Event Series 页面；从赛事页预渲染缓存发现各年 series ID，再请求官网 GraphQL 目录和赛事卡片。公布的未来赛事会按“年份 + 轮次”生成新事件，不再局限于本地已有轮次。官方目录不可用时，2026 使用已确认的 13 场回退资料，2027 使用 WRC 公布的 15 场回退日期；日期可用于展示，但生成的赛段时间保持待确认，直到官方 itinerary 可读取后替换。未来年份不请求第三方补精确时间。
 
 ## 当前年与下一年赛历自动补齐
 
 - `lib/official-calendar-scrapers.ts` 不使用 API Key，读取 F1 官网按年份的公开赛历页，以及 Formula E 官网公开赛历页；前者逐年请求当前年和下一年，后者解析跨自然年的赛季轮次。
 - 抓取只把官网公布的赛事日期和轮次作为事实。缺失具体练习、排位或正赛时间时，只生成标记待确认的日期条目；首页卡片显示当地日期和“时间待确认”，不启动倒计时、不显示 LIVE，也不允许按未确认时间设提醒或导出 iCal。
-- `lib/fetchers.ts` 在 Jolpica / Pulselive 缺少未来轮次时用官方日期补齐，并继续优先保留 API 的已确认场次时间。WRC 官网 GraphQL 目录按当前年及未来两年发现轮次。
+- `lib/fetchers.ts` 在 Jolpica / Pulselive 缺少未来轮次时用官方日期补齐，并继续优先保留 API 的已确认场次时间。WRC 官网 GraphQL 目录按当前年及未来两年发现轮次；WRC 2027 官方公布的 15 场日期另有本地应急表，来源为 [WRC 官方赛历](https://www.wrc.com/en/calendar/) 与 [2027 赛历公告](https://www.wrc.com/en/news/wrc-calendar-2027)。
 - `/api/schedule` 保持最近快照立即响应，不为未来日期补齐额外等待官网请求；2027 已公布赛历另有本地应急日期表。未来年份由每小时缓存的官网抓取和既有过期快照后台刷新机制自动滚动，未发布的年份不会编造赛事。
 - 这些上游网站没有承诺为第三方提供稳定的日历 API；网页结构、访问策略或未来赛历发布时间变化时，抓取器可能需要适配。Jolpica 和 Pulselive 仍是公开无 Key 的接口，官网抓取用于补全公开日期。
 
@@ -116,7 +116,7 @@ F1 起跑状态由独立 `/api/f1-start` 获取，使用无账号 SignalR Core �
 | --- | --- |
 | F1 赛果 | `/api/results` 请求 Jolpica `/{season}/results.json?limit=1000`，缓存一小时；首页上一场赛果直接从浏览器请求 current/last/results.json。 |
 | FE 赛果 | `/api/results` 从 championships 匹配赛季，再取 races，逐场顺序请求 results，单场失败跳过，缓存一小时。 |
-| F1 积分榜 | `/standings` 页面经 `/api/f1-standings` 服务端请求 Jolpica current/driverStandings 或 constructorStandings；单次上游超时 10 秒，成功缓存一小时，失败可重试，不使用 Neon。 |
+| F1 积分榜 | `/standings` 页面经 `/api/f1-standings` 服务端请求 Jolpica current/driverStandings 或 constructorStandings；单次上游超时 10 秒，成功缓存一小时，失败可重试，不使用 Neon。所有服务器端 Jolpica 请求带 `Racecalendar-Visualize/0.1.0` 自定义 User-Agent；Jolpica 已公告会拦截通用默认 User-Agent，见[官方说明](https://github.com/jolpica/jolpica-f1/discussions/386)。 |
 | WRC 积分榜 | `/standings` 经 `/api/wrc-standings` 服务端读取 WRC 官网公开端点。页面源码加载 `p-p.redbull.com/rb-wrccom-lintegration-yv-prod/api/seasons.json`，按赛季读取 `season-detail.json?seasonId=…` 获取各分类 `championshipId`，再合并 `championship-detail.json?championshipId=…&seasonId=…` 的参赛者资料与 `championship-overall-results.json?championshipId=…&seasonId=…` 的积分、名次。整条上游请求链共享 9 秒超时，超时返回 502 且不缓存失败结果；成功响应由服务端与 CDN 缓存一小时。页面可切换赛季及车手、领航员、制造商等分类。该端点为官网前端使用的非公开文档 API，格式或访问策略变化时可能需要调整。 |
 | FE 积分榜 | `/api/fe-drivers` 读取 Formula E 官网公开积分榜；默认使用官网当前赛季，也可通过 `season` 参数读取赛事对应的历史/指定赛季。页面 HTML 结构变化或上游不可用时返回 502。 |
 | WRC 历史赛果 | `/api/results?series=WRC&season=YYYY` 优先读取 WRC 官网公开赛事索引，再按赛事 ID 请求官网 `results-api/rally-event/{id}/result`；官方赛果不可用时才回退到可选的 Blacktop Data `OCBLACKTOP_API_KEY`。覆盖 2018 年起有官方 ID 的赛事，索引缓存 1 天、单场赛果缓存 30 天，本站 CDN 缓存 1 小时。密钥不会发送到浏览器。未发布/无法解析的单站排名不阻塞其他赛事。WRC 官网旧索引仍保留 2026 沙特站原始条目，但 FIA/WRC Promoter 已确认该站退出 WRC；当地赛事仍作为 MERC 赛事举行，因此从 WRC 2026 列表和快照中剔除。[WRC 2026 官方赛历](https://www.wrc.com/en/calendar/wrc-2026) 与[取消公告](https://www.wrc.com/en/news/fia-and-wrc-promoter-confirm-final-round-of-the-2026-wrc-season)。2026-11-08 的 Vercel 预览验收显示官网赛果主机 `api.wrc.com` 返回 DNS `ENOTFOUND`，且该项目未配置 `OCBLACKTOP_API_KEY`，因此赛事目录可显示但排名为空。此时接口保留目录并返回明确的全局不可用提示，同时写入日志；恢复排名需官网端点恢复或部署备用 key。 |
@@ -182,7 +182,7 @@ HTML 正文读取中断进入有限重试，403 等非 5xx 失败不重试。统
 
 - F1 赛果使用 Jolpica `limit=100&offset=...`，按实际返回的结果行数推进，并检查 `total/offset`。同站成绩可跨页，按赛季、轮次及名次合并，不截断到 20 名。任一页失败或空页提前终止时返回失败，不能把部分赛季标为完整。去年冠军资料也使用同一分页函数。单页超时 10 秒，成功响应交由 Next fetch 缓存一小时。
 - FE 积分和赛果读取 [官网公开页面](https://www.fiaformulae.com/en/results-and-standings)，不再依赖不可达的旧 PulseLive 积分/赛果接口。积分取 `standings-row-driver` 的总积分列；赛果取 `results-row-result`，保留未分类的“—”。赛历只解析 RSC 中的 JSON 轮次目录，不执行脚本；赛季结束年份减 2014 得到官方赛季编号，并校验页面实际选中的赛季编号和轮次。官网历史页的 SEO 标题可能保留当前赛季，不能用标题判断数据归属。
-- FE 历史页面先读取赛历和官网默认选中站成绩，其他单站成绩仅在用户展开时读取；新查询接受白名单格式的赛季及已知轮次 ID。每个上游请求 10 秒超时、成功页面缓存一小时；解析失败为 502、中文提示及重试，失败响应禁止缓存。积分/赛果没有新增 Neon 持久化，不应与赛历快照混为一谈；FE 赛历原有链路保持原状。官网 HTML 结构变化仍可能导致解析失败。
+- FE 历史页面先读取赛历和官网默认选中站成绩，其他单站成绩仅在用户展开时读取；新查询接受白名单格式的赛季及已知轮次 ID。每个上游请求 10 秒超时、成功页面缓存一小时；解析失败为 502、中文提示及重试，失败响应禁止缓存。官网明确标记新赛季尚无积分时，积分接口返回有效空列表并由页面显示空状态；历史赛季的 RSC 季次元数据缺失时，仅在官方标题的 S 编号和年份换算一致时回退校验。积分/赛果没有新增 Neon 持久化，不应与赛历快照混为一谈；FE 赛历原有链路保持原状。官网 HTML 结构变化仍可能导致解析失败。
 - 赛事投票候选按赛事赛季动态读取：F1 从赛事 ID 解析年份并读取 Jolpica 积分榜，WRC 解析年份并读取 WRC 官网车手积分榜，FE 从官方赛事 ID 解析赛季号并读取 Formula E 官网积分榜。SWR 按接口 URL 复用名单；候选代表赛季积分参与者，不保证未来每站的最终参赛名单。FE/WRC 旧投票代码仍以历史标签显示；提交失败时恢复用户之前的选择，切换赛事时清空前一场的投票状态。
 - 返回赛历前修正已有快照中的拉斯维加斯街道分类、2026 新加坡赛道长度和新增中文名称，然后应用人工覆盖；不写回快照、不改事件 ID 或场次 UTC，人工覆盖仍优先。
 - 周编号使用北京时间的 ISO 周年及周数；跨年周从 1 月 4 日所在周计算。月历计数明确是赛事日条目，并非自由练习/排位/正赛总场次数。

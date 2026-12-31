@@ -229,10 +229,15 @@ function parseDateText(dateText: string, fallbackDate: string): [number, number,
 
   // The Estonia 2026 official itinerary labels Sunday as "18 July" even
   // though July 18 is Saturday and the rally officially runs through Sunday
-  // July 19. When an adjacent date matches the stated weekday, trust the
-  // weekday label rather than producing an impossible calendar date.
+  // July 19. Keep this correction limited to that known source typo: weekday
+  // labels elsewhere must not rewrite an explicit day/month/year.
   const weekdayText = dateText.match(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i)?.[1]
-  if (weekdayText) {
+  const isKnownEstoniaItineraryTypo = fallbackDate === "2026-07-16"
+    && parsed[0] === 2026
+    && parsed[1] === 7
+    && parsed[2] === 18
+    && weekdayText?.toLowerCase() === "sunday"
+  if (weekdayText && isKnownEstoniaItineraryTypo) {
     const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
       .findIndex(name => name.toLowerCase() === weekdayText.toLowerCase())
     const actual = new Date(Date.UTC(parsed[0], parsed[1] - 1, parsed[2])).getUTCDay()
@@ -1099,6 +1104,24 @@ const WRC_RALLIES: WrcRally[] = [
   { year: 2026, round: 11, name: "巴拉圭拉力赛", hq: "恩卡纳西翁", city: "伊塔普阿", country: "巴拉圭", code: "PY", tz: "America/Asuncion", eventSlug: "wrc-rally-del-paraguay-2026", startDate: "2026-08-27" },
   { year: 2026, round: 12, name: "智利拉力赛", hq: "康塞普西翁", city: "比奥比奥", country: "智利", code: "CL", tz: "America/Santiago", eventSlug: "wrc-rally-chile-bio-bio-2026", startDate: "2026-09-10" },
   { year: 2026, round: 13, name: "意大利撒丁岛拉力赛", hq: "阿尔盖罗（Alghero）", city: "撒丁岛", country: "意大利", code: "IT", tz: "Europe/Rome", eventSlug: "wrc-rally-italia-sardegna-2026", startDate: "2026-10-01" },
+  // Official 2027 dates are confirmed, but the WRC series API is intermittently
+  // inaccessible from serverless hosts. Keep calendar dates available as a fallback;
+  // generated stage times remain tentative until the official itinerary is reachable.
+  { year: 2027, round: 1, name: "蒙特卡洛拉力赛", hq: "摩纳哥", city: "摩纳哥", country: "摩纳哥", code: "MC", tz: "Europe/Monaco", eventSlug: "wrc-rallye-monte-carlo-2027", startDate: "2027-01-21" },
+  { year: 2027, round: 2, name: "瑞典拉力赛", hq: "于默奥（Umeå）", city: "西博滕省", country: "瑞典", code: "SE", tz: "Europe/Stockholm", eventSlug: "wrc-rally-sweden-2027", startDate: "2027-02-18" },
+  { year: 2027, round: 3, name: "肯尼亚狩猎拉力赛", hq: "纳瓦沙（Naivasha）", city: "纳库鲁郡", country: "肯尼亚", code: "KE", tz: "Africa/Nairobi", eventSlug: "wrc-safari-rally-kenya-2027", startDate: "2027-03-18" },
+  { year: 2027, round: 4, name: "克罗地亚拉力赛", hq: "克罗地亚", city: "克罗地亚", country: "克罗地亚", code: "HR", tz: "Europe/Zagreb", eventSlug: "wrc-croatia-rally-2027", startDate: "2027-04-08" },
+  { year: 2027, round: 5, name: "加那利群岛拉力赛", hq: "拉斯帕尔马斯", city: "大加那利岛", country: "西班牙", code: "ES", tz: "Atlantic/Canary", eventSlug: "wrc-rally-islas-canarias-2027", startDate: "2027-05-06" },
+  { year: 2027, round: 6, name: "日本拉力赛", hq: "日本", city: "日本", country: "日本", code: "JP", tz: "Asia/Tokyo", eventSlug: "wrc-forum8-rally-japan-2027", startDate: "2027-06-03" },
+  { year: 2027, round: 7, name: "希腊卫城拉力赛", hq: "希腊", city: "希腊", country: "希腊", code: "GR", tz: "Europe/Athens", eventSlug: "wrc-eko-acropolis-rally-greece-2027", startDate: "2027-06-24" },
+  { year: 2027, round: 8, name: "意大利拉力赛", hq: "罗马", city: "拉齐奥", country: "意大利", code: "IT", tz: "Europe/Rome", eventSlug: "wrc-rally-italia-2027", startDate: "2027-07-08" },
+  { year: 2027, round: 9, name: "爱沙尼亚拉力赛", hq: "塔尔图（Tartu）", city: "塔尔图", country: "爱沙尼亚", code: "EE", tz: "Europe/Tallinn", eventSlug: "wrc-delfi-rally-estonia-2027", startDate: "2027-07-22" },
+  { year: 2027, round: 10, name: "芬兰拉力赛", hq: "于韦斯屈莱", city: "中芬兰", country: "芬兰", code: "FI", tz: "Europe/Helsinki", eventSlug: "wrc-secto-rally-finland-2027", startDate: "2027-07-29" },
+  { year: 2027, round: 11, name: "美国拉力赛", hq: "诺克斯维尔", city: "田纳西州", country: "美国", code: "US", tz: "America/Chicago", eventSlug: "wrc-rally-us-2027", startDate: "2027-08-26" },
+  { year: 2027, round: 12, name: "苏格兰拉力赛", hq: "阿伯丁", city: "苏格兰东北部", country: "英国", code: "GB", tz: "Europe/London", eventSlug: "wrc-rally-scotland-2027", startDate: "2027-09-30" },
+  { year: 2027, round: 13, name: "巴拉圭拉力赛", hq: "恩卡纳西翁", city: "伊塔普阿", country: "巴拉圭", code: "PY", tz: "America/Asuncion", eventSlug: "wrc-rally-del-paraguay-2027", startDate: "2027-10-21" },
+  { year: 2027, round: 14, name: "智利拉力赛", hq: "康塞普西翁", city: "比奥比奥", country: "智利", code: "CL", tz: "America/Santiago", eventSlug: "wrc-rally-chile-bio-bio-2027", startDate: "2027-11-04" },
+  { year: 2027, round: 15, name: "沙特阿拉伯拉力赛", hq: "沙特阿拉伯", city: "沙特阿拉伯", country: "沙特阿拉伯", code: "SA", tz: "Asia/Riyadh", eventSlug: "wrc-rally-saudi-arabia-2027", startDate: "2027-11-24" },
 ]
 
 // 国家到时区映射（用于动态赛历）

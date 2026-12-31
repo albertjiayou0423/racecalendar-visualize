@@ -1,4 +1,4 @@
-import { fetchJolpicaResults } from "./jolpica-results"
+import { fetchJolpicaResults, JOLPICA_HEADERS } from "./jolpica-results"
 import type { RaceEvent, RaceSession } from "./types"
 import { F1_CIRCUIT_TZ, COUNTRY_MAP, COUNTRY_CODE_MAP, zonedWallTimeToUtc } from "./tz"
 import { buildWrcEvents } from "./wrc-data"
@@ -126,7 +126,7 @@ export async function fetchF1(): Promise<{ events: RaceEvent[]; ok: boolean; not
   const officialCalendarPromise = Promise.all(seasons.map(fetchOfficialF1Calendar)).then(results => results.flat()).catch(() => [] as RaceEvent[])
   try {
     const [seasonResponses, lastYearRaces, officialCalendar] = await Promise.all([
-      Promise.all(seasons.map(season => fetch(`https://api.jolpi.ca/ergast/f1/${season}.json?limit=100`, { next: { revalidate: 3600 } }))),
+      Promise.all(seasons.map(season => fetch(`https://api.jolpi.ca/ergast/f1/${season}.json?limit=100`, { next: { revalidate: 3600 }, headers: JOLPICA_HEADERS }))),
       fetchJolpicaResults<ErgastRace & { Results: ErgastResult[] }>(String(year - 1)).catch(() => []),
       officialCalendarPromise,
     ])

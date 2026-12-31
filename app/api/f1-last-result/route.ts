@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server"
 import { logServerError } from "@/lib/server-log"
+import { JOLPICA_HEADERS } from "@/lib/jolpica-results"
 
 /** Same-origin adapter: visitors never need to reach Jolpica themselves. */
 export async function GET() {
   try {
     const response = await fetch("https://api.jolpi.ca/ergast/f1/current/last/results.json", {
-      next: { revalidate: 300 }, signal: AbortSignal.timeout(10000), redirect: "error",
+      next: { revalidate: 300 }, signal: AbortSignal.timeout(10000), redirect: "error", headers: JOLPICA_HEADERS,
     })
     if (!response.ok) throw new Error("Upstream unavailable")
     const data = await response.json()
