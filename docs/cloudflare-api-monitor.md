@@ -4,7 +4,7 @@ The `/status` page combines a read-only Cloudflare Worker status feed with the p
 
 ## Monitored functions
 
-Every scheduled run checks 15 monitor entries using 22 production `GET` requests:
+Every scheduled run checks 17 monitor entries using 24 production `GET` requests:
 
 | Function | Endpoint | Response checks |
 | --- | --- | --- |
@@ -15,10 +15,12 @@ Every scheduled run checks 15 monitor entries using 22 production `GET` requests
 | Offline service worker | `/sw.js` | JavaScript content type and install/fetch/cache handlers |
 | F1 driver standings | `/api/f1-standings?type=drivers&season=current` | `ok`, rows, driver identity, team list, position, points, wins |
 | F1 constructor standings | `/api/f1-standings?type=constructors&season=current` | `ok`, rows, constructor identity, position, points, wins |
+| F1 prediction roster | `/api/prediction-drivers?season=<UTC current year>` | Candidate driver codes, names and team fields; at least ten candidates for a fully healthy result |
 | WRC requested-year standings | `/api/wrc-standings?season=<UTC current year>` | Returned year, championship metadata, driver identity, position, points, round data |
 | WRC latest-season data | `/api/wrc-standings?season=current` | Season directory, championship metadata and standings; a valid future-season calendar with no points yet is healthy |
 | Formula E driver standings | `/api/fe-drivers` | Driver identity, team, position and points |
 | F1 results | `/api/results?series=F1&season=<UTC current year>` | Race identity/date/round and non-empty, complete result rows |
+| Latest F1 race card | `/api/f1-last-result` | Latest race name/date plus non-empty, complete driver and constructor result rows |
 | Formula E results | `/api/results?series=FE&season=<UTC current year>` | Calendar entries and result row fields; no results is valid before the season begins |
 | WRC historical results | `/api/results?series=WRC&season=<UTC current year>` | Rally directory and result rows; rallies more than four days past without results are degraded |
 | Event weather | `/api/weather` with current UTC date and Sao Paulo coordinates | Timezone, source, five or more forecast days and required weather fields |
@@ -58,8 +60,8 @@ Notifications go to the configured ntfy topic and include the `/status` page. Th
 
 - `/api/status` is protected by an atomic daily D1 counter with a hard limit of 3,000 uncached Worker handler executions per UTC day. A response limit is cached until UTC midnight. Successful status responses use Workers Caching for 10 minutes and the browser for up to 1 minute; edge cache hits do not execute the handler or read D1, but Cloudflare still counts them as Worker requests for the account's daily request allowance.
 - Scheduled checks are capped at 50 runs per UTC day. The configured cron produces 48 runs on a normal day, leaving two slots for a retry or schedule adjustment.
-- Each scheduled run makes 22 application requests and at most three ntfy delivery attempts, for at most 25 external subrequests. This stays below the Free plan's default ceiling of 50 external subrequests per invocation.
-- The status endpoint can read at most `15 monitors × 48 history rows × 3,000 uncached requests = 2,160,000` history rows per UTC day, plus the small daily-counter and scheduled-check queries. That leaves substantial room under D1's 5 million account-wide daily row-read allowance, though any other D1 workloads in the same Cloudflare account also use that allowance.
+- Each scheduled run makes 24 application requests and at most three ntfy delivery attempts, for at most 27 external subrequests. This stays below the Free plan's default ceiling of 50 external subrequests per invocation.
+- The status endpoint can read at most `17 monitors × 48 history rows × 3,000 uncached requests = 2,448,000` history rows per UTC day, plus the small daily-counter and scheduled-check queries. That leaves substantial room under D1's 5 million account-wide daily row-read allowance, though any other D1 workloads in the same Cloudflare account also use that allowance.
 - The monitor's D1 counter caps status handler executions at 3,000 plus 50 scheduled runs per day. Cloudflare's separate 100,000 daily Worker request allowance is shared by the account and includes cache-served requests; unrelated Workers and arbitrary requests to unmonitored paths are outside this endpoint's counter. Keep an eye on the account-level usage dashboard because application code cannot prevent requests from counting before they reach this Worker.
 - Worker Cache reduces repeat work at the edge. D1 history reads are combined into one batch call. The status page polls every 10 minutes only while visible, and the OpenStatus event-history iframe is created only when expanded and removed when collapsed.
 - Cloudflare Free supplies a 10 ms CPU ceiling and allows up to 50 external subrequests per invocation. The Worker stays within those defaults without custom per-invocation limits; the API rejects custom CPU-limit overrides on Free. D1 usage also remains subject to the Free plan's account-wide daily read/write limits and 5 GB storage cap.
