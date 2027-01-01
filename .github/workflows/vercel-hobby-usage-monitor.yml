@@ -57,7 +57,7 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TELEMETRY_DISABLED: "1"
-        run: npx --yes vercel@65.17.0 billing usage --since 30d --json --non-interactive --scope tangjiayou23-7566s-projects > "$RUNNER_TEMP/vercel-hobby-usage.json"
+        run: npx --yes vercel@69.12.0 billing usage --since 30d --json --non-interactive --scope tangjiayou23-7566s-projects > "$RUNNER_TEMP/vercel-hobby-usage.json"
 
       - name: Notify when a quota threshold is crossed
         id: threshold-alert
