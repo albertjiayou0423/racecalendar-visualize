@@ -35,6 +35,7 @@ try {
 const nextState = { version: 1, metrics: { ...priorState.metrics }, updatedAt: new Date().toISOString() }
 delete nextState.monitorFailureNotifiedAt
 const notices = []
+const usageRows = []
 
 for (const allowance of usage.allowances) {
   if (allowance.overage !== "blocked") continue
@@ -45,6 +46,9 @@ for (const allowance of usage.allowances) {
   if (!metricId || !Number.isFinite(percentUsed) || !Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) {
     throw new Error(`Vercel returned an invalid allowance record: ${allowance.name ?? "unnamed allowance"}`)
   }
+  const safeName = String(allowance.name ?? metricId).replace(/[|\r\n]/g, " ")
+  const unit = allowance.unit ? ` ${allowance.unit}` : ""
+  usageRows.push(`| ${safeName} | ${percentUsed.toFixed(1)}% | ${used.toLocaleString("en-US")}${unit} | ${limit.toLocaleString("en-US")}${unit} |`)
 
   const previous = Number(priorState.metrics[metricId]?.highestThreshold ?? 0)
   const resetAfterDrop = previous > 0 && percentUsed < previous - 15
@@ -58,9 +62,20 @@ for (const allowance of usage.allowances) {
 
   if (crossed.length) {
     const thresholdLabel = crossed.map((value) => `${value}%`).join("、")
-    const unit = allowance.unit ? ` ${allowance.unit}` : ""
     notices.push(`• ${allowance.name}：${percentUsed.toFixed(1)}%（${used.toLocaleString("en-US")}${unit} / ${limit.toLocaleString("en-US")}${unit}），新跨过 ${thresholdLabel}`)
   }
+}
+
+const usageSummary = [
+  "Vercel Hobby 最近 30 天用量（仅列出超额后会暂停的额度）",
+  "| 资源 | 已用比例 | 已用 | 上限 |",
+  "| --- | ---: | ---: | ---: |",
+  ...usageRows,
+].join("\n")
+console.log(usageSummary)
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const { appendFile } = await import("node:fs/promises")
+  await appendFile(process.env.GITHUB_STEP_SUMMARY, `## Vercel Hobby 用量\n\n${usageSummary}\n\n`, "utf8")
 }
 
 if (notices.length > 0) {
