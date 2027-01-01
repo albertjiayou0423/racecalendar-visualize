@@ -35,6 +35,12 @@ jobs:
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
+      - name: Check out monitor scripts
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
       - name: Restore quota alert state
         if: steps.secrets.outputs.enabled == 'true'
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
@@ -51,7 +57,7 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TELEMETRY_DISABLED: "1"
-        run: npx --yes vercel@65.17.0 billing usage --json --non-interactive --scope tangjiayou23-7566s-projects > "$RUNNER_TEMP/vercel-hobby-usage.json"
+        run: npx --yes vercel@65.17.0 billing usage --since 30d --json --non-interactive --scope tangjiayou23-7566s-projects > "$RUNNER_TEMP/vercel-hobby-usage.json"
 
       - name: Notify when a quota threshold is crossed
         id: threshold-alert
@@ -77,6 +83,11 @@ jobs:
           path: .vercel-usage-state.json
           key: vercel-hobby-usage-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Keep the run visibly failed when usage could not be read
-        if: steps.secrets.outputs.enabled == 'true' && steps.usage.outcome == 'failure'
-        run: exit 1
+      - name: Record unavailable usage as a warning
+        if: >-
+          steps.secrets.outputs.enabled == 'true' &&
+          steps.usage.outcome == 'failure' &&
+          steps.failure-alert.outcome == 'success'
+        run: |
+          echo "::warning::Vercel usage data could not be read. The ntfy alert was sent or is inside its cooldown window."
+          echo "Vercel usage data was unavailable for this run; an ntfy alert was sent or remains inside its cooldown window." >> "$GITHUB_STEP_SUMMARY"
